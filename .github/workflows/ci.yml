@@ -1,5 +1,3 @@
-# Local preparation only. This file has not run anywhere: no remote exists and
-# no job result is claimed. It builds and tests; it never publishes or deploys.
 name: ci
 
 on:

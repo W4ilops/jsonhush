@@ -107,7 +107,7 @@ fn unsafe_code_is_forbidden_by_the_compiler() {
     assert_eq!(root.lines().next(), Some("#![forbid(unsafe_code)]"));
 }
 
-/// The workflow as one lowercase line per command: comments dropped, backslash
+/// The workflow as one line per command: comments dropped, backslash
 /// continuations joined and runs of white space collapsed, so the checks below
 /// do not depend on indentation, line endings or how a command is wrapped.
 fn ci_lines(ci: &str) -> Vec<String> {
@@ -126,9 +126,9 @@ fn ci_lines(ci: &str) -> Vec<String> {
         match lines.last_mut() {
             Some(last) if continued => {
                 last.push(' ');
-                last.push_str(&words.to_lowercase());
+                last.push_str(&words);
             }
-            _ => lines.push(words.to_lowercase()),
+            _ => lines.push(words),
         }
         continued = more;
     }
@@ -138,10 +138,10 @@ fn ci_lines(ci: &str) -> Vec<String> {
 fn denies_warnings(words: &[&str]) -> bool {
     words
         .windows(2)
-        .any(|pair| matches!(pair, ["-d" | "--deny", "warnings"]))
+        .any(|pair| matches!(pair, ["-D" | "--deny", "warnings"]))
         || words
             .iter()
-            .any(|word| matches!(*word, "-dwarnings" | "--deny=warnings"))
+            .any(|word| matches!(*word, "-Dwarnings" | "--deny=warnings"))
 }
 
 /// What is wrong with a workflow, one entry per problem. The workflow must run
@@ -150,7 +150,7 @@ fn denies_warnings(words: &[&str]) -> bool {
 /// publishes, deploys or downloads.
 fn ci_violations(ci: &str) -> Vec<String> {
     let lines = ci_lines(ci);
-    let body = lines.join("\n");
+    let body = lines.join("\n").to_lowercase();
     let mut found = Vec::new();
     for os in ["ubuntu-latest", "macos-latest", "windows-latest"] {
         if !body.contains(os) {
@@ -174,7 +174,16 @@ fn ci_violations(ci: &str) -> Vec<String> {
         }
     }
     for command in ["cargo clippy", "cargo test", "cargo build"] {
-        let runs: Vec<&String> = lines.iter().filter(|l| l.contains(command)).collect();
+        let runs: Vec<_> = lines
+            .iter()
+            .filter_map(|line| {
+                let step = line.strip_prefix("- ").unwrap_or(line);
+                let run = step.strip_prefix("run: ")?;
+                let run = run.split(" #").next()?;
+                let args = run.strip_prefix(command)?;
+                (args.is_empty() || args.starts_with(' ')).then_some(run)
+            })
+            .collect();
         if runs.is_empty() {
             found.push(format!("no {command} command"));
         }
@@ -243,6 +252,21 @@ fn ci_check_names_each_removed_command_flag_and_system() {
             edit_lines(&ci, "cargo build", |l| format!("# {l}")),
             "cargo build",
             "no cargo build command".into(),
+        ),
+        (
+            edit_lines(&ci, "cargo build", |l| l.replace("cargo", "echo cargo")),
+            "echoed command",
+            "no cargo build command".into(),
+        ),
+        (
+            edit_lines(&ci, "cargo test", |l| l.replace("--locked", "# --locked")),
+            "commented flag",
+            "cargo test lacks --locked".into(),
+        ),
+        (
+            edit_lines(&ci, "cargo clippy", |l| l.replace("-D", "-d")),
+            "lowercase flag",
+            "cargo clippy does not deny warnings".into(),
         ),
         // `--locked` removed from one command at a time.
         (
