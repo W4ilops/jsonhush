@@ -171,7 +171,7 @@ fn generated_strings_keep_length_form_and_scalars() {
             if n > 0 {
                 input.extend_from_slice(b",");
             }
-            input.extend_from_slice(rng.pick(&[&b""[..], b" ", b"\r\n", b"\t", b"\n  "]));
+            input.extend_from_slice(rng.pick::<&[u8]>(&[&b""[..], b" ", b"\r\n", b"\t", b"\n  "]));
             input.push(b'"');
             for seg in string {
                 layout.push((input.len(), seg));
@@ -263,7 +263,7 @@ fn gen_value(rng: &mut Rng, depth: usize, numbers: bool, toks: &mut Vec<Tok>) {
     let kinds = if depth >= 4 { 4 } else { 6 };
     match rng.below(kinds) {
         0 | 1 => toks.push(Tok::Str(gen_string(rng))),
-        2 => toks.push(plain(rng.pick(&[&b"true"[..], b"false", b"null"]))),
+        2 => toks.push(plain(rng.pick::<&[u8]>(&[&b"true"[..], b"false", b"null"]))),
         3 if numbers => toks.push(Tok::Num(
             rng.pick(&[
                 &b"0"[..],
@@ -333,7 +333,7 @@ fn damage(rng: &mut Rng, toks: &mut Vec<Tok>) {
             2 if i + 1 < toks.len() => toks.swap(i, i + 1),
             3 => toks.insert(
                 i,
-                plain(rng.pick(&[&b","[..], b":", b"]", b"}", b"[", b"{"])),
+                plain(rng.pick::<&[u8]>(&[&b","[..], b":", b"]", b"}", b"[", b"{"])),
             ),
             _ => toks.truncate(i),
         }
@@ -1063,7 +1063,7 @@ fn string_grammar_matches_serde_json() {
         // string always ends at the final quote and only its content varies.
         let mut input = b"[\"a\",\"".to_vec();
         for _ in 0..=rng.below(5) {
-            input.extend_from_slice(rng.pick(&PIECES));
+            input.extend_from_slice(rng.pick::<&[u8]>(&PIECES));
         }
         input.extend_from_slice(b"\"]");
         let ours = mask(&input).is_ok();
