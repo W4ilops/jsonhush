@@ -1,80 +1,123 @@
 # jsonhush
 
-Use `jsonhush` to mask JSON samples for bug reports. It preserves byte offsets
-and checks the result with `serde_json`. Valid input must stay valid. For
-malformed input, the first error must match in category, message, line and
-column. If verification fails, the tool writes nothing to stdout.
+Mask JSON for a bug report while keeping the parser error at the same byte offset.
 
-Masked data can still reveal sensitive information. Review the
-[privacy limits](#privacy-and-limitations) before sharing a sample.
+![Running jsonhush on a file with a trailing comma. Keys, a name and a number change. The comma stays in place.](docs/demo.svg)
 
-## Build
+The trailing comma still breaks the parser. The name and ID are gone.
 
-You need a stable Rust toolchain. The tests use `std::io::pipe`, which needs
-Rust 1.87 or newer. The oldest compiler that builds the binary has not been
-determined.
+`jsonhush` checks both versions with `serde_json`. Valid JSON must stay valid.
+If parsing fails, the first error must have the same category, message, line
+and column. If the check fails, you get no output.
+
+**Review the result before sharing it.** [What can still be inferred?](#privacy-and-limitations)
+
+## Install
+
+Install from GitHub with Git and a current stable Rust toolchain.
 
 ```sh
-cargo build --release --locked
+cargo install --git https://github.com/W4ilops/jsonhush --locked
 ```
 
-The binary is `target/release/jsonhush`, or `target\release\jsonhush.exe` on Windows.
-The only dependency is `serde_json`, which is the parser used for verification.
+From a local checkout, use `cargo install --path . --locked`.
 
 ## Usage
 
-```text
-jsonhush [FILE|-]                mask FILE, or stdin if omitted or "-"
-jsonhush --pseudonyms [FILE|-]   the same, keeping string equality
-jsonhush --help
+```sh
+jsonhush bug.json > masked.json
+jsonhush --pseudonyms bug.json > linked.json
+jsonhush -h                    # same as --help
 jsonhush --version
 ```
 
-`--pseudonyms` may appear once, before or after the input. `--help` and
-`--version` work only alone. Any other argument that starts with `-`, and a
-second input, is a usage error. A file name that starts with `-` needs a path
-prefix such as `./-name`.
+Omit the file or pass `-` to read stdin. For a filename starting with a dash,
+use a path such as `./-sample.json`.
 
-The masked bytes go to stdout with no added newline. Diagnostics go to stderr
-as one fixed line that never contains input text, paths or parser messages. The
-input file is never modified.
-
-**Do not redirect stdout to the input path.** In `jsonhush f.json > f.json` the
-shell truncates `f.json` before `jsonhush` starts. Write to a new file instead.
-
-The input limit is 8 MiB (8,388,608 bytes). See [platform notes](#privacy-and-limitations)
-for how much data the tool can consume from a pipe.
-
-## Examples
-
-On Linux and macOS:
-
-```sh
-printf '%s' '{"user":"Alice Smith","id":1042,"balance":-15.09e+3,"active":true,"tags":["a","é"],}' \
-  | ./target/release/jsonhush
+```console
+$ echo '{"user":"Alice","id":1042,"active":true,}' | jsonhush
+{"xxxx":"xxxxx","xx":2100,"xxxxxx":true,}
 ```
 
-```text
-{"xxxx":"xxxxxxxxxxx","xx":2100,"xxxxxxx":-20.10e+0,"xxxxxx":true,"xxxx":["x","ä"],}
-```
+**Always write to a different file.** With `jsonhush bug.json > bug.json`,
+the shell empties the input before the program starts.
 
-The trailing comma is still there, so `serde_json` reports the same error at the
-same line and column as it did for the original.
-
-On Windows, run it from `cmd.exe` and pass a file path. Windows PowerShell can
-re-encode piped text and, in version 5, writes UTF-16 for `>`, so the bytes that
-`jsonhush` sees or writes may not be the bytes you meant.
+On Windows, use a file and `cmd.exe` to preserve the bytes. Windows PowerShell
+can change the encoding of piped or redirected text.
 
 ```bat
-target\release\jsonhush.exe sample.json > masked.json
+jsonhush.exe bug.json > masked.json
 ```
 
-Strings (keys included) are masked one character at a time, numbers keep their
-shape, and structure, whitespace and the literals `true`, `false` and `null` are
-unchanged. A few exact results (`in` is the input, `out` the output, `exit 3`
-means a refusal with empty stdout; the tests run every one of them):
+## When to use pseudonyms
+
+Suppose a bug only happens when the same user appears twice. Default masking
+makes `alice` and `carol` look identical. Use `--pseudonyms` to tell them apart.
+
+```console
+$ echo '["alice","carol","alice"]' | jsonhush
+["xxxxx","xxxxx","xxxxx"]
+$ echo '["alice","carol","alice"]' | jsonhush --pseudonyms
+["qvmdz","Rt8hw","qvmdz"]
+```
+
+The second output is one possible run. Within a document, equal decoded
+strings get the same pseudonym and different strings get different ones.
+This applies to keys and values together. For example, `"a"` and `"\u0061"`
+count as the same string. Each run starts fresh, and outputs can repeat.
+
+Use `--pseudonyms` once, before or after the file. If no mapping fits the
+original spellings or the search reaches a limit, the command exits with
+code 3 and leaves stdout empty.
+
+<details>
+<summary>Examples of valid and impossible mappings</summary>
+
+These are two possible mappings.
+
+```jsonhush-pseudonym-example
+in ["alice","bob","alice"]
+out ["qvmdz","Rt8","qvmdz"]
+in ["alice","carol","alice"]
+out ["qvmdz","Rt8hw","qvmdz"]
+```
+
+The two spellings of `/` below must decode to the same replacement. No
+replacement can satisfy both forms. Default masking accepts these inputs.
+
+```jsonhush-pseudonym-refusal
+in ["/","\/"]
+exit 3
+in {"\/":1,"/":2}
+exit 3
+in ["secret/","secret\/"]
+exit 3
+```
+
+See [pseudonym rules and search limits](docs/masking.md#pseudonym-mode).
+
+</details>
+
+## What stays the same
+
+- Byte offsets, whitespace, punctuation and the literals `true`, `false` and `null`.
+- The UTF-8 width and escape form of each character in a string.
+- The shape of numbers, including signs, decimal points and exponents.
+
+The check covers the first `serde_json` error. Other parsers can disagree.
+For valid JSON, the check compares parsing success only. A masked file may
+behave differently in your application. Try it with your reproducer.
+
+<details>
+<summary>Exact outputs and refusal cases</summary>
+
+Each pair shows the input and the default output or exit code.
 
 ```jsonhush-example
+in {"user":"Alice","id":1042,"active":true,}
+out {"xxxx":"xxxxx","xx":2100,"xxxxxx":true,}
+in ["alice","carol","alice"]
+out ["xxxxx","xxxxx","xxxxx"]
 in ["a"]
 out ["x"]
 in ["x"]
@@ -93,125 +136,69 @@ in [1e999]
 exit 3
 ```
 
-[docs/masking.md](docs/masking.md) has the full rules for strings, escapes,
-numbers, Unicode and refusals.
+Masking can move a number into or out of the range accepted by `serde_json`.
+For instance, `1e999` would become `2e000`. The change in parsing outcome
+causes a refusal.
 
-## Pseudonyms
+See [masking rules](docs/masking.md) for details on Unicode, escapes and
+parser diagnostics.
 
-The default mode masks each character independently, so different strings can
-become equal and equal strings can become different. A report that depends on
-which strings are equal, such as object keys, needs `--pseudonyms`: every
-distinct string gets its own pseudonym, the same one for every occurrence, keys
-and values alike.
-
-```sh
-printf '%s' '["alice","bob","alice"]' | ./target/release/jsonhush --pseudonyms
-```
-
-```jsonhush-pseudonym-example
-in ["alice","bob","alice"]
-out ["qvmdz","Rt8","qvmdz"]
-```
-
-This is one possible output. Each run chooses a fresh seed and discards its
-mapping. Outputs can repeat. For example, the input `["\n"]` has only seven
-possible replacements, so at least two of eight successful runs must agree.
-Within one document the relations always hold. Each pseudonym has the same
-number of characters and the same byte length as the original, and no character
-stays where it was. Equality is decoded equality: `a` and `\u0061` are one
-string, `a` and `A` are two.
-
-Some inputs have no valid assignment and are refused with exit 3 and empty
-stdout. A raw `/` and the escape `\/` are one string that no pseudonym can spell
-both ways, and 94 distinct raw one-byte strings need 94 of only 93 candidates.
-The default mode accepts all of these:
-
-```jsonhush-pseudonym-refusal
-in ["/","\/"]
-exit 3
-in {"\/":1,"/":2}
-exit 3
-in ["secret/","secret\/"]
-exit 3
-```
-
-Pseudonym mode also stops at fixed limits, each with its own message: 262,144
-distinct strings, 4,194,304 scalars in the distinct strings, a string body of
-more than 4,194,304 bytes, and a search budget of 100,000,000 units of candidate
-work or a displacement chain of more than 512 strings. Running out of search
-budget is reported as a work limit, not as "impossible", because an assignment
-may exist. The search uses an explicit bounded stack, so it cannot overflow the
-call stack. See [docs/masking.md](docs/masking.md#pseudonym-mode).
+</details>
 
 ## Privacy and limitations
 
-- **Masking is not anonymization.** The default mode has no key: the mapping is
-  fixed and public. A masked sample still shows its structure, field order,
-  string lengths, number shapes, literals, the UTF-8 width and escape form of
-  every character. Distinct spellings can mask to identical bytes. Inspect the output before you
-  share it.
-- **Alternate fillers.** Every character must change, so a character that is
-  already the filler (`x`, `ä`, `一`, U+1F600) maps to an alternate (`y`, `ö`,
-  `二`, U+1F601). Seeing an alternate reveals the original character.
-- **Equality leaks.** With `--pseudonyms`, equal strings stay visibly equal, so
-  value frequencies and which keys share a value are visible. Several published
-  runs of one sample can reveal characters through the ones that never appear.
-  Use the default mode when the equality relation is itself sensitive.
-- **Duplicate keys.** The default mode can merge two object keys into one or
-  split one into two, because it does not compare whole strings. `{"a":1,"\u0062":2}`
-  has two members and masks to a document with one. `jsonhush` does not compare the
-  members of valid documents, so such a sample is accepted. `--pseudonyms` keeps
-  the member count.
-- **Numbers.** Digits are rewritten (`105` becomes `210`, `0.5` becomes `0.0`).
-  A number can leave or enter the range that `serde_json` accepts, for example
-  `1e999` and `1e0000`. Then the masked file would fail differently from the
-  original and `jsonhush` refuses it.
-- **Unicode.** Byte length is preserved, but display width, normalisation,
-  grapheme clusters and bidirectional order are not. A bug that depends on them
-  will not reproduce from a masked sample.
-- **Parser guarantee.** The original and the masked bytes are both parsed with
-  the locked `serde_json`. Both must be valid, or both must fail with the same
-  category, message, line and column. Other parsers can disagree. A matching
-  first error does not prove the rest of the input is safe, which is why the
-  scanner covers every byte.
-- **Refusals leave stdout empty.** Unsupported input (malformed UTF-8, bad
-  escapes, invalid numbers, bare words, input with nothing to mask), a
-  verification mismatch, a usage error and a read error all exit before any
-  output is written, so stdout is empty.
-- **Partial writes.** The masked bytes are written only after the whole input
-  is read, scanned and verified, but the write itself can fail partway, for
-  instance on a full disk or when a reader closes a pipe. That leaves a prefix
-  of the output and exit 1. Treat every non-zero exit as failure and discard
-  what was written.
-- **Platform notes.** On Unix and Windows `jsonhush` duplicates its standard streams
-  into unbuffered files, so it consumes at most 8 MiB plus one byte of stdin and
-  reports a read-only stdout or write-only stdin as an I/O failure. Other
-  targets use the buffered standard handles, which can read up to 8 KiB past the
-  limit. See the [CI runs](https://github.com/W4ilops/jsonhush/actions/workflows/ci.yml).
-- **Memory.** Memory use is a multiple of the input size that depends on its
-  shape. There is no ceiling other than the input limit. Measurements are in
-  [docs/development.md](docs/development.md#benchmarks).
+Masking does not anonymize or encrypt your sample. Structure, field order,
+lengths and number shapes remain visible. Even a field name may be obvious
+from its length and position.
 
-## Exit codes
+- **Default mode** uses a public, fixed mapping. An alternate filler can
+  reveal the original character. For example, a raw `y` in a masked string
+  reveals an original `x`. Object keys can merge or split after decoding.
+- **Pseudonyms** preserve duplicate keys and expose repeated values and
+  their frequencies. Sharing multiple versions of the same sample can
+  narrow down the possible originals.
 
-| code | meaning |
-|---|---|
-| 0 | success, masked bytes written |
-| 1 | I/O failure (cannot read input or write output) |
-| 2 | usage error |
-| 3 | unsupported input, a pseudonym refusal or a verification mismatch |
+Byte length does not determine display width. A bug involving normalization,
+grapheme boundaries or bidirectional text may disappear after masking.
+
+[More about what the default mode reveals](docs/masking.md#what-the-default-mode-still-reveals)
+
+## Limits and exit codes
+
+The input limit is **8 MiB**. Invalid UTF-8, broken
+string escapes, incomplete numbers and inputs with nothing to mask are
+[refused](docs/masking.md#refused-input).
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Masked bytes written to stdout |
+| 1 | Read or write failure |
+| 2 | Invalid arguments |
+| 3 | Unsupported input, failed verification or pseudonym refusal |
+
+No newline is added. Diagnostics go to stderr and omit input text, paths and
+parser messages. Discard output on any failure. A write error can leave a
+partial file even though verification finished successfully.
+
+<details>
+<summary>Reading from a pipe and memory use</summary>
+
+On Unix and Windows, the program reads at most 8 MiB plus one byte from
+stdin. On other targets, buffering can consume up to 8 KiB beyond the limit.
+The program holds the input and masked bytes in memory while checking them.
+Peak memory depends on the shape of the document. See
+[benchmarks](docs/development.md#benchmarks).
+
+</details>
 
 ## Development
 
-```sh
-bash check.sh
-```
+Run `bash check.sh` for formatting, Clippy, Rust tests and CLI checks.
+The tests require Rust 1.87 or newer and Python 3. To build without
+installing, run `cargo build --release --locked`.
 
-runs formatting, Clippy with warnings denied, the default tests and a black-box script
-against the debug binary. Details on the test suite, fuzzing and benchmarks are
-in [docs/development.md](docs/development.md).
+[Development guide](docs/development.md) · [CI runs](https://github.com/W4ilops/jsonhush/actions/workflows/ci.yml)
 
 ## License
 
-Licensed under either [MIT](LICENSE-MIT) or
-[Apache-2.0](LICENSE-APACHE), at your option.
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

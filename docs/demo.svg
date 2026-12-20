@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="204" viewBox="0 0 800 204" role="img" aria-labelledby="title desc">
+  <title id="title">Mask a JSON file with a trailing comma</title>
+  <desc id="desc">cat bug.json shows the original. jsonhush bug.json changes keys, a name and a number, keeping the trailing comma in place.</desc>
+  <style>
+    text { font: 23px "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #e6edf3 }
+    .prompt { fill: #7ee2ac }
+    .comma { fill: #ff947d; font-weight: bold }
+    .mask { fill: #90ceff }
+    @media (prefers-reduced-motion: no-preference) {
+      .command { animation: type 1.25s steps(17) 1s backwards }
+      .result { animation: show .12s 2.55s backwards }
+      @keyframes type { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 0 0 0) } }
+      @keyframes show { from { opacity: 0 } to { opacity: 1 } }
+    }
+  </style>
+  <rect width="800" height="204" rx="10" fill="#10151c"/>
+  <text x="30" y="44"><tspan class="prompt">$</tspan> cat bug.json</text>
+  <text x="30" y="80">{"user":"Alice","id":1042,"active":true<tspan class="comma">,</tspan>}</text>
+  <text x="30" y="132" class="prompt">$</text>
+  <svg x="58" y="105" width="238" height="38" overflow="visible">
+    <g class="command"><text x="0" y="27">jsonhush bug.json</text></g>
+  </svg>
+  <text x="30" y="168" class="result">{"<tspan class="mask">xxxx</tspan>":"<tspan class="mask">xxxxx</tspan>","<tspan class="mask">xx</tspan>":<tspan class="mask">2100</tspan>,"<tspan class="mask">xxxxxx</tspan>":true<tspan class="comma">,</tspan>}</text>
+</svg>
