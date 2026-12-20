@@ -1,5 +1,5 @@
-//! Pseudonym tests. The checkers here decode strings with serde_json and a few lines
-//! of byte arithmetic; they share no code with the module under test.
+//! Check pseudonym relationships with an independent decoder for string spans
+//! and `serde_json` for the decoded values.
 
 use super::*;
 use crate::scan::{self, Reject};

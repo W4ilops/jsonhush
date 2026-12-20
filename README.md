@@ -1,11 +1,12 @@
 # jsonhush
 
-`jsonhush` masks a JSON sample so you can share it in a bug report. The masked file
-fails in the same place and with the same parser message as the original, and
-every byte offset is preserved.
+Use `jsonhush` to mask JSON samples for bug reports. It preserves byte offsets
+and checks the result with `serde_json`. Valid input must stay valid. For
+malformed input, the first error must match in category, message, line and
+column. If verification fails, the tool writes nothing to stdout.
 
-It is masking, not encryption and not anonymization. Read
-[Privacy and limitations](#privacy-and-limitations) before you share any output.
+Masked data can still reveal sensitive information. Review the
+[privacy limits](#privacy-and-limitations) before sharing a sample.
 
 ## Build
 
@@ -41,8 +42,8 @@ input file is never modified.
 **Do not redirect stdout to the input path.** In `jsonhush f.json > f.json` the
 shell truncates `f.json` before `jsonhush` starts. Write to a new file instead.
 
-Input is limited to 8 MiB (8,388,608 bytes). `jsonhush` reads at most one byte more
-to detect an oversize input and leaves the rest of stdin unread.
+The input limit is 8 MiB (8,388,608 bytes). See [platform notes](#privacy-and-limitations)
+for how much data the tool can consume from a pipe.
 
 ## Examples
 
@@ -57,13 +58,12 @@ printf '%s' '{"user":"Alice Smith","id":1042,"balance":-15.09e+3,"active":true,"
 {"xxxx":"xxxxxxxxxxx","xx":2100,"xxxxxxx":-20.10e+0,"xxxxxx":true,"xxxx":["x","ä"],}
 ```
 
-The trailing comma is still there, so a parser reports the same error at the
+The trailing comma is still there, so `serde_json` reports the same error at the
 same line and column as it did for the original.
 
 On Windows, run it from `cmd.exe` and pass a file path. Windows PowerShell can
 re-encode piped text and, in version 5, writes UTF-16 for `>`, so the bytes that
-`jsonhush` sees or writes may not be the bytes you meant. This has not been tried on
-Windows here.
+`jsonhush` sees or writes may not be the bytes you meant.
 
 ```bat
 target\release\jsonhush.exe sample.json > masked.json
@@ -113,11 +113,9 @@ in ["alice","bob","alice"]
 out ["qvmdz","Rt8","qvmdz"]
 ```
 
-That output is one possible run. Each run selects its pseudonyms afresh from a
-new random seed and stores nothing, so another run usually gives other
-pseudonyms. That is not guaranteed: a fresh seed cannot make outputs differ, and
-a small alphabet forces repeats. The input `["\n"]` has only seven possible
-replacements (the other short escapes), so among eight runs two must agree.
+This is one possible output. Each run chooses a fresh seed and discards its
+mapping. Outputs can repeat. For example, the input `["\n"]` has only seven
+possible replacements, so at least two of eight successful runs must agree.
 Within one document the relations always hold. Each pseudonym has the same
 number of characters and the same byte length as the original, and no character
 stays where it was. Equality is decoded equality: `a` and `\u0061` are one
@@ -150,7 +148,7 @@ call stack. See [docs/masking.md](docs/masking.md#pseudonym-mode).
 - **Masking is not anonymization.** The default mode has no key: the mapping is
   fixed and public. A masked sample still shows its structure, field order,
   string lengths, number shapes, literals, the UTF-8 width and escape form of
-  every character, and which spellings are equal. Inspect the output before you
+  every character. Distinct spellings can mask to identical bytes. Inspect the output before you
   share it.
 - **Alternate fillers.** Every character must change, so a character that is
   already the filler (`x`, `ä`, `一`, U+1F600) maps to an alternate (`y`, `ö`,
@@ -189,7 +187,7 @@ call stack. See [docs/masking.md](docs/masking.md#pseudonym-mode).
   into unbuffered files, so it consumes at most 8 MiB plus one byte of stdin and
   reports a read-only stdout or write-only stdin as an I/O failure. Other
   targets use the buffered standard handles, which can read up to 8 KiB past the
-  limit. The Windows code path has never been run.
+  limit. See the [CI runs](https://github.com/W4ilops/jsonhush/actions/workflows/ci.yml).
 - **Memory.** Memory use is a multiple of the input size that depends on its
   shape. There is no ceiling other than the input limit. Measurements are in
   [docs/development.md](docs/development.md#benchmarks).
@@ -209,7 +207,7 @@ call stack. See [docs/masking.md](docs/masking.md#pseudonym-mode).
 bash check.sh
 ```
 
-runs formatting, clippy with warnings denied, all tests and a black-box script
+runs formatting, Clippy with warnings denied, the default tests and a black-box script
 against the debug binary. Details on the test suite, fuzzing and benchmarks are
 in [docs/development.md](docs/development.md).
 

@@ -519,7 +519,7 @@ struct Frame {
 enum Step {
     /// The group has a pseudonym.
     Placed,
-    /// The group has none and no candidate is left to try.
+    /// No placement was found in this branch, or the depth limit was reached.
     Failed,
     /// The group pushed a frame, or its frame has more candidates to try.
     Pending,

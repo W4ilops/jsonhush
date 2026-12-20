@@ -27,16 +27,15 @@ bash check.sh
 
 runs, in this order: `cargo fmt --all -- --check`, `cargo clippy --locked
 --all-targets -- -D warnings`, `cargo test --locked --all-targets`, `cargo build
---locked` and `python3 tests/acceptance.py target/debug/jsonhush`. Add `--offline`
-to every cargo command (or set `CARGO_NET_OFFLINE=true`) when the dependencies
-are already in the local registry cache. In CI on Windows the script is run
+--locked` and `python3 tests/acceptance.py target/debug/jsonhush`. For offline checks,
+run `CARGO_NET_OFFLINE=true bash check.sh` with dependencies cached. In CI on Windows the script is run
 against `target/debug/jsonhush.exe` directly.
 
 ## Tests
 
 - **Unit tests** cover the scanner, the oracle, argument parsing and the input
-  cap (`src/`). The pseudonym tests decode strings with `serde_json` and a few
-  lines of byte arithmetic, so they share no code with the module they check.
+  cap (`src/`). The pseudonym tests independently decode output using
+  `serde_json` and byte offsets to check the masking invariants.
 - **`tests/cli.rs`** runs the binary: exit codes, empty stdout on refusal, I/O
   failures, the input cap and cap plus one, partial writes, pseudonym
   relations, limits and the executable examples below. Temporary directories
@@ -47,12 +46,11 @@ against `target/debug/jsonhush.exe` directly.
 - **`tests/release.rs`** covers package identity and publication restrictions
   (through `cargo metadata`), the dependency set, the compiler's `unsafe`
   prohibition, the CI file, the benchmark harness and its fixture bytes, and the
-  nesting-limit diagnostics. The CI check requires `cargo clippy`, `cargo test`
-  and `cargo build` to be present, each with `--locked` and clippy with
-  warnings denied, on all three systems; copies of the workflow with one part
-  removed show that each removal is reported. It reads the file as text and
-  ignores comments, indentation and line wrapping. The benchmark tests and
-  their fixture helpers are Linux-only and compiled out elsewhere.
+  nesting-limit diagnostics. The CI test looks for direct `run: cargo` steps
+  for clippy, test and build. It checks for `--locked` on each command,
+  warnings denied on clippy and the three runner names in the workflow.
+  It does not evaluate conditions or expand the job matrix. The benchmark
+  tests and their fixture helpers are Linux-only and compiled out elsewhere.
 - **`tests/acceptance.py`** repeats the main contracts black-box. `run()` is the
   only place that starts the binary, so its final count covers every check.
 
@@ -216,4 +214,4 @@ not measured in this session. macOS and Windows were not measured.
 - No new dependency without a stated reason. Dependency licenses and security
   advisories have not been checked.
 - CI (`.github/workflows/ci.yml`) has read-only permissions and no publish,
-  deploy or upload step. It has not run on any remote.
+  deploy or upload step. [View CI runs](https://github.com/W4ilops/jsonhush/actions/workflows/ci.yml).
