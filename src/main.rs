@@ -21,7 +21,7 @@ const HELP: &str = "\
 jsonhush: mask a JSON sample and keep its parser error reproducible
 
 usage: jsonhush [--pseudonyms] [FILE|-]
-       jsonhush --help
+       jsonhush (-h | --help)
        jsonhush --version
 
 Reads FILE, or stdin when omitted or \"-\", and writes the masked bytes to
@@ -83,13 +83,13 @@ enum Command {
     },
 }
 
-/// `--help` and `--version` are valid only alone. `--pseudonyms` may appear
+/// `-h`, `--help` and `--version` are valid only alone. `--pseudonyms` may appear
 /// once, before or after the single optional input. Anything else that starts
 /// with `-` (other than a lone `-`) is a usage error.
 fn parse_args(args: Vec<OsString>) -> Result<Command, Failure> {
     if let [only] = args.as_slice() {
         match only.to_str() {
-            Some("--help") => return Ok(Command::Help),
+            Some("-h" | "--help") => return Ok(Command::Help),
             Some("--version") => return Ok(Command::Version),
             _ => {}
         }
@@ -230,11 +230,13 @@ mod tests {
         assert_eq!(parse(&[]), mask_command(false, None));
         assert_eq!(parse(&["-"]), mask_command(false, None));
         assert_eq!(parse(&["f.json"]), mask_command(false, Some("f.json")));
+        assert_eq!(parse(&["-h"]), Some(Command::Help));
         assert_eq!(parse(&["--help"]), Some(Command::Help));
         assert_eq!(parse(&["--version"]), Some(Command::Version));
         for bad in [
             &["--nope"][..],
             &["a", "b"],
+            &["-h", "x"],
             &["--help", "x"],
             &["x", "--help"],
             &["--version", "--version"],

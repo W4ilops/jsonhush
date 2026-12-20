@@ -1337,8 +1337,12 @@ fn pseudonym_usage_errors_exit_2_with_empty_stdout() {
 }
 
 #[test]
-fn help_names_the_flag() {
+fn help_aliases_match_and_name_the_flag() {
     let out = run(&[Path::new("--help")], b"");
+    let short = run(&[Path::new("-h")], b"");
+    assert!(short.status.success());
+    assert!(short.stderr.is_empty());
+    assert_eq!(short.stdout, out.stdout);
     let help = String::from_utf8_lossy(&out.stdout);
     assert!(help.contains("--pseudonyms"));
 }
