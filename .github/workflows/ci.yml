@@ -1,0 +1,41 @@
+# Local preparation only. This file has not run anywhere: no remote exists and
+# no job result is claimed. It builds and tests; it never publishes or deploys.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustc --version
+          cargo --version
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --locked --all-targets
+      - name: Build
+        run: cargo build --locked
+      - name: Acceptance
+        shell: bash
+        run: |
+          bin=target/debug/jsonhush
+          py=python3
+          if [ "$RUNNER_OS" = "Windows" ]; then bin=target/debug/jsonhush.exe; py=python; fi
+          "$py" tests/acceptance.py "$bin"
