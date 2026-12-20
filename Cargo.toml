@@ -1,0 +1,19 @@
+[package]
+name = "jsonhush"
+version = "0.1.0"
+edition = "2021"
+authors = ["Wail Mebarki"]
+description = "Mask JSON samples while preserving parser diagnostics and byte offsets"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/W4ilops/jsonhush"
+readme = "README.md"
+keywords = ["json", "masking", "privacy", "cli", "debugging"]
+categories = ["command-line-utilities", "development-tools"]
+publish = false
+
+[[bin]]
+name = "jsonhush"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1.0.154"

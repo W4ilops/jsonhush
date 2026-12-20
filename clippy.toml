@@ -1,0 +1,8 @@
+# Runtime code opens no network connection and starts no process. Integration
+# tests start the built binary and say so with an `allow` at their crate root.
+disallowed-types = [
+    "std::net::TcpStream",
+    "std::net::TcpListener",
+    "std::net::UdpSocket",
+    "std::process::Command",
+]
